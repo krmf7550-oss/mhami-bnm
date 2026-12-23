@@ -1,0 +1,6 @@
+{
+  "name": "مهامي - بلدية شمال الباطنة",
+  "description": "منصة متابعة المهام والإنجازات والتقارير الفورية لدائرة الشؤون الإدارية والمالية ببلدية شمال الباطنة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

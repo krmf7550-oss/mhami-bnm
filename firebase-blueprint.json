@@ -1,0 +1,202 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Publicly scoped user role and department linkage record (no PII email).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["manager", "employee"] },
+        "employeeId": { "type": "string", "maxLength": 128, "pattern": "^([a-zA-Z0-9_\\-]+)?$" },
+        "inviteHash": { "type": "string", "maxLength": 128, "pattern": "^([a-f0-9]{64})?$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "employeeId", "inviteHash", "createdAt", "updatedAt"]
+    },
+    "UserPrivateAccount": {
+      "title": "UserPrivateAccount",
+      "description": "Isolated PII document for user email address.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted marker granting Department Head (manager) role.",
+      "type": "object",
+      "properties": {
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["addedBy", "createdAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Non-PII directory entry for an employee of the Administrative and Financial Affairs Department.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "employeeCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "jobTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "isActive": { "type": "boolean" },
+        "hasInvite": { "type": "boolean" },
+        "hasPassword": { "type": "boolean" },
+        "linkedUid": { "type": "string", "maxLength": 128, "pattern": "^([a-zA-Z0-9_\\-]+)?$" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "employeeCode", "jobTitle", "unit", "isActive", "hasInvite", "linkedUid", "createdBy", "createdAt", "updatedAt"]
+    },
+    "EmployeePrivateContact": {
+      "title": "EmployeePrivateContact",
+      "description": "Isolated PII contact and hashed credential details for an employee.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "inviteHash": { "type": "string", "maxLength": 128, "pattern": "^([a-f0-9]{64})?$" },
+        "passwordHash": { "type": "string", "maxLength": 128, "pattern": "^([a-f0-9]{64})?$" },
+        "passwordSalt": { "type": "string", "maxLength": 64, "pattern": "^([a-f0-9]{32})?$" },
+        "passcodeHash": { "type": "string", "maxLength": 128, "pattern": "^([a-f0-9]{64})?$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "phone", "inviteHash", "updatedAt"]
+    },
+    "EmployeeInvite": {
+      "title": "EmployeeInvite",
+      "description": "Hashed-email lookup record enabling employees to securely link to their directory profile.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "employeeId", "createdBy", "createdAt", "updatedAt"]
+    },
+    "EmployeePasscode": {
+      "title": "EmployeePasscode",
+      "description": "SHA-256 hash lookup of employeeId:password enabling instant secure employee account linking without plaintext storage.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employeeId", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Municipal department task with incoming/outgoing registry numbers, assignee, category, and completion status.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "dayName": {
+          "type": "string",
+          "enum": ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"]
+        },
+        "taskDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "incomingRegNo": { "type": "string", "maxLength": 60 },
+        "outgoingRegNo": { "type": "string", "maxLength": 60 },
+        "taskType": {
+          "type": "string",
+          "enum": [
+            "شؤون الموظفين",
+            "تدريب وتطوير",
+            "خدمات إدارية",
+            "إحتياج إداري",
+            "خدمات",
+            "صيانة",
+            "تقارير"
+          ]
+        },
+        "assignedEmployeeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedEmployeeName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "assignedUid": { "type": "string", "maxLength": 128, "pattern": "^([a-zA-Z0-9_\\-]+)?$" },
+        "status": { "type": "string", "enum": ["أكتملت", "قيد التنفيذ", "مؤجلة"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "completedAt": { "type": "string", "maxLength": 10, "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "dayName",
+        "taskDate",
+        "incomingRegNo",
+        "outgoingRegNo",
+        "taskType",
+        "assignedEmployeeId",
+        "assignedEmployeeName",
+        "assignedUid",
+        "status",
+        "notes",
+        "completedAt",
+        "createdBy",
+        "createdByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DepartmentSettings": {
+      "title": "DepartmentSettings",
+      "description": "Editable department head name and header metadata synced across all users.",
+      "type": "object",
+      "properties": {
+        "departmentHeadName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["departmentHeadName", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user role and linked employee ID."
+    },
+    "/users/{userId}/private/account": {
+      "schema": { "$ref": "#/entities/UserPrivateAccount" },
+      "description": "Private PII email record for a user."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted Department Head admin registry."
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Non-PII directory of department employees."
+    },
+    "/employees/{employeeId}/private/contact": {
+      "schema": { "$ref": "#/entities/EmployeePrivateContact" },
+      "description": "Isolated PII email and phone contact details for an employee."
+    },
+    "/employeeInvites/{inviteHash}": {
+      "schema": { "$ref": "#/entities/EmployeeInvite" },
+      "description": "SHA-256 email hash invite mappings for employee account linking."
+    },
+    "/employeePasscodes/{passcodeHash}": {
+      "schema": { "$ref": "#/entities/EmployeePasscode" },
+      "description": "SHA-256 passcode hash mappings for employee account linking by name and password."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Department tasks synced in real time between manager and employees."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/DepartmentSettings" },
+      "description": "Department settings including the editable Department Head name."
+    }
+  }
+}

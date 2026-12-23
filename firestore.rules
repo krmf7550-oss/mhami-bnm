@@ -1,0 +1,510 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Primitive Helpers ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOptionalId(val) {
+      return val is string && val.size() <= 128 && val.matches('^([a-zA-Z0-9_\\-]+)?$');
+    }
+
+    function isOptionalHash(val) {
+      return val is string && val.size() <= 128 && val.matches('^([a-f0-9]{64})?$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedManager() {
+      return isVerifiedUser() && request.auth.token.email == 'krmf7550@gmail.com';
+    }
+
+    function isManager() {
+      return isBootstrappedManager() || (
+        isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ---- Validation Blueprints (verbatim synced with firebase-blueprint.json) ----
+    function isValidDayName(day) {
+      return day in ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+    }
+
+    function isValidTaskType(t) {
+      return t in [
+        'شؤون الموظفين',
+        'تدريب وتطوير',
+        'خدمات إدارية',
+        'إحتياج إداري',
+        'خدمات',
+        'صيانة',
+        'تقارير'
+      ];
+    }
+
+    function isValidTaskStatus(s) {
+      return s in ['أكتملت', 'قيد التنفيذ', 'مؤجلة'];
+    }
+
+    function isValidDateString(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidOptionalDateString(d) {
+      return d is string && d.size() <= 10 && d.matches('^(\\d{4}-\\d{2}-\\d{2})?$');
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'employeeId', 'inviteHash', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'employeeId', 'inviteHash', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role in ['manager', 'employee']
+        && isOptionalId(data.employeeId)
+        && isOptionalHash(data.inviteHash)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateAccount(data) {
+      return data.keys().hasAll(['email', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'updatedAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['addedBy', 'createdAt'])
+        && data.keys().hasOnly(['addedBy', 'createdAt'])
+        && isValidId(data.addedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isOptionalSalt(val) {
+      return val is string && val.size() <= 64 && val.matches('^([a-f0-9]{32})?$');
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['fullName', 'employeeCode', 'jobTitle', 'unit', 'isActive', 'hasInvite', 'linkedUid', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fullName', 'employeeCode', 'jobTitle', 'unit', 'isActive', 'hasInvite', 'hasPassword', 'linkedUid', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.employeeCode is string && data.employeeCode.size() >= 1 && data.employeeCode.size() <= 40
+        && data.jobTitle is string && data.jobTitle.size() >= 2 && data.jobTitle.size() <= 120
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 120
+        && data.isActive is bool
+        && data.hasInvite is bool
+        && (!('hasPassword' in data) || data.hasPassword is bool)
+        && isOptionalId(data.linkedUid)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmployeePrivateContact(data) {
+      return data.keys().hasAll(['email', 'phone', 'inviteHash', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'phone', 'inviteHash', 'passwordHash', 'passwordSalt', 'passcodeHash', 'updatedAt'])
+        && data.email is string && data.email.size() <= 254
+        && data.phone is string && data.phone.size() <= 40
+        && isOptionalHash(data.inviteHash)
+        && (!('passwordHash' in data) || isOptionalHash(data.passwordHash))
+        && (!('passwordSalt' in data) || isOptionalSalt(data.passwordSalt))
+        && (!('passcodeHash' in data) || isOptionalHash(data.passcodeHash))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmployeeInvite(data) {
+      return data.keys().hasAll(['email', 'employeeId', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'employeeId', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && isValidId(data.employeeId)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmployeePasscode(data) {
+      return data.keys().hasAll(['employeeId', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['employeeId', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.employeeId)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDepartmentSettings(data) {
+      return data.keys().hasAll(['departmentHeadName', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['departmentHeadName', 'updatedBy', 'updatedAt'])
+        && data.departmentHeadName is string && data.departmentHeadName.size() >= 2 && data.departmentHeadName.size() <= 120
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll([
+        'title', 'dayName', 'taskDate', 'incomingRegNo', 'outgoingRegNo',
+        'taskType', 'assignedEmployeeId', 'assignedEmployeeName', 'assignedUid',
+        'status', 'notes', 'completedAt', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'title', 'dayName', 'taskDate', 'incomingRegNo', 'outgoingRegNo',
+        'taskType', 'assignedEmployeeId', 'assignedEmployeeName', 'assignedUid',
+        'status', 'notes', 'completedAt', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+      ])
+      && data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+      && isValidDayName(data.dayName)
+      && isValidDateString(data.taskDate)
+      && data.incomingRegNo is string && data.incomingRegNo.size() <= 60
+      && data.outgoingRegNo is string && data.outgoingRegNo.size() <= 60
+      && isValidTaskType(data.taskType)
+      && isValidId(data.assignedEmployeeId)
+      && data.assignedEmployeeName is string && data.assignedEmployeeName.size() >= 2 && data.assignedEmployeeName.size() <= 120
+      && isOptionalId(data.assignedUid)
+      && isValidTaskStatus(data.status)
+      && data.notes is string && data.notes.size() <= 1000
+      && isValidOptionalDateString(data.completedAt)
+      && (data.status == 'أكتملت' ? isValidDateString(data.completedAt) : data.completedAt == '')
+      && isValidId(data.createdBy)
+      && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function hasValidInviteLink(inviteHash, employeeId) {
+      return inviteHash.size() == 64
+        && employeeId.size() >= 1
+        && (
+          (
+            exists(/databases/$(database)/documents/employeeInvites/$(inviteHash))
+            && get(/databases/$(database)/documents/employeeInvites/$(inviteHash)).data.email == request.auth.token.email
+            && get(/databases/$(database)/documents/employeeInvites/$(inviteHash)).data.employeeId == employeeId
+          ) || (
+            exists(/databases/$(database)/documents/employeePasscodes/$(inviteHash))
+            && get(/databases/$(database)/documents/employeePasscodes/$(inviteHash)).data.employeeId == employeeId
+            && get(/databases/$(database)/documents/employees/$(employeeId)).data.linkedUid == ''
+          )
+        );
+    }
+
+    function currentUserEmployeeId() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.employeeId
+        : '';
+    }
+
+    function assignedUidMatchesEmployee(employeeId, assignedUid) {
+      return assignedUid == ''
+        || get(/databases/$(database)/documents/employees/$(employeeId)).data.linkedUid == assignedUid;
+    }
+
+    // ---- 1. /admins/{uid} ----
+    match /admins/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (isOwner(uid) || isManager());
+      allow list: if isManager();
+      allow create: if isVerifiedUser()
+        && isValidId(uid)
+        && isValidAdminRecord(incoming())
+        && incoming().addedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && isManager();
+      allow delete: if isValidId(uid) && isManager();
+      allow update: if false;
+    }
+
+    // ---- 2. /users/{userId} ----
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isManager());
+      allow list: if isManager();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && isOwner(userId)
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().role == 'manager' && isBootstrappedManager()) ||
+          (incoming().role == 'employee')
+        )
+        && (
+          (incoming().employeeId == '' && incoming().inviteHash == '') ||
+          hasValidInviteLink(incoming().inviteHash, incoming().employeeId)
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isManager()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'employeeId', 'inviteHash', 'displayName', 'updatedAt'])
+          ) ||
+          (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().employeeId == existing().employeeId
+            && incoming().inviteHash == existing().inviteHash
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          ) ||
+          (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['employeeId', 'inviteHash', 'updatedAt'])
+            && hasValidInviteLink(incoming().inviteHash, incoming().employeeId)
+          ) ||
+          (
+            isOwner(userId)
+            && isBootstrappedManager()
+            && incoming().role == 'manager'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isManager();
+
+      // PII isolation: email stored only in private subcollection
+      match /private/account {
+        allow get: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isManager());
+        allow list: if false;
+        allow create, update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidUserPrivateAccount(incoming())
+          && incoming().updatedAt == request.time
+          && (isOwner(userId) || isManager())
+          && (isManager() || incoming().email == request.auth.token.email);
+        allow delete: if isValidId(userId) && isManager();
+      }
+    }
+
+    // ---- 3. /employees/{employeeId} (Zero PII directory) ----
+    match /employees/{employeeId} {
+      allow get: if isVerifiedUser() && isValidId(employeeId);
+      allow list: if isVerifiedUser();
+
+      allow create: if isVerifiedUser()
+        && isValidId(employeeId)
+        && isValidEmployee(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isManager();
+
+      allow update: if isVerifiedUser()
+        && isValidId(employeeId)
+        && isValidEmployee(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isManager()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'employeeCode', 'jobTitle', 'unit', 'isActive', 'hasInvite', 'hasPassword', 'linkedUid', 'updatedAt'
+            ])
+          ) ||
+          (
+            existing().linkedUid == ''
+            && incoming().linkedUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'updatedAt'])
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.employeeId == employeeId
+          )
+        );
+
+      allow delete: if isValidId(employeeId) && isManager();
+
+      // PII isolation: email & phone
+      match /private/contact {
+        allow get: if isVerifiedUser() && isValidId(employeeId) && (
+          isManager() ||
+          get(/databases/$(database)/documents/employees/$(employeeId)).data.linkedUid == request.auth.uid
+        );
+        allow list: if false;
+        allow create, update: if isVerifiedUser()
+          && isValidId(employeeId)
+          && isValidEmployeePrivateContact(incoming())
+          && incoming().updatedAt == request.time
+          && isManager();
+        allow delete: if isValidId(employeeId) && isManager();
+      }
+    }
+
+    // ---- 4. /employeeInvites/{inviteHash} ----
+    match /employeeInvites/{inviteHash} {
+      allow get: if isVerifiedUser() && isValidId(inviteHash) && (
+        isManager() ||
+        resource == null ||
+        existing().email == request.auth.token.email
+      );
+      allow list: if isManager();
+
+      allow create: if isVerifiedUser()
+        && isValidId(inviteHash)
+        && isValidEmployeeInvite(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isManager()
+        && existsAfter(/databases/$(database)/documents/employees/$(incoming().employeeId));
+
+      allow update: if isVerifiedUser()
+        && isValidId(inviteHash)
+        && isValidEmployeeInvite(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'employeeId', 'updatedAt'])
+        && isManager()
+        && exists(/databases/$(database)/documents/employees/$(incoming().employeeId));
+
+      allow delete: if isValidId(inviteHash) && isManager();
+    }
+
+    // ---- 4b. /employeePasscodes/{passcodeHash} ----
+    match /employeePasscodes/{passcodeHash} {
+      allow get: if isVerifiedUser() && isValidId(passcodeHash);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(passcodeHash)
+        && isValidEmployeePasscode(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isManager()
+        && existsAfter(/databases/$(database)/documents/employees/$(incoming().employeeId));
+
+      allow update: if isVerifiedUser()
+        && isValidId(passcodeHash)
+        && isValidEmployeePasscode(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['employeeId', 'updatedAt'])
+        && isManager()
+        && exists(/databases/$(database)/documents/employees/$(incoming().employeeId));
+
+      allow delete: if isValidId(passcodeHash) && isManager();
+    }
+
+    // ---- 5. /tasks/{taskId} ----
+    match /tasks/{taskId} {
+      allow get: if isVerifiedUser() && isValidId(taskId) && (
+        isManager() ||
+        existing().createdBy == request.auth.uid ||
+        existing().assignedUid == request.auth.uid ||
+        (currentUserEmployeeId() != '' && existing().assignedEmployeeId == currentUserEmployeeId())
+      );
+
+      allow list: if isVerifiedUser() && (
+        isManager() ||
+        resource.data.createdBy == request.auth.uid ||
+        resource.data.assignedUid == request.auth.uid ||
+        (currentUserEmployeeId() != '' && resource.data.assignedEmployeeId == currentUserEmployeeId())
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(taskId)
+        && isValidTask(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/employees/$(incoming().assignedEmployeeId))
+        && (isManager() || assignedUidMatchesEmployee(incoming().assignedEmployeeId, incoming().assignedUid));
+
+      allow update: if isVerifiedUser()
+        && isValidId(taskId)
+        && isValidTask(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/employees/$(incoming().assignedEmployeeId))
+        && (isManager() || assignedUidMatchesEmployee(incoming().assignedEmployeeId, incoming().assignedUid))
+        && (
+          // Tier 1: Department Head can modify all non-immutable task fields including reopening completed tasks
+          (
+            isManager()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'dayName', 'taskDate', 'incomingRegNo', 'outgoingRegNo',
+              'taskType', 'assignedEmployeeId', 'assignedEmployeeName', 'assignedUid',
+              'status', 'notes', 'completedAt', 'updatedAt'
+            ])
+          ) ||
+          // Tier 2a: Creator can edit details while task is NOT yet completed (Terminal State Locking)
+          (
+            existing().status != 'أكتملت'
+            && existing().createdBy == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'dayName', 'taskDate', 'incomingRegNo', 'outgoingRegNo',
+              'taskType', 'assignedEmployeeId', 'assignedEmployeeName', 'assignedUid',
+              'status', 'notes', 'completedAt', 'updatedAt'
+            ])
+          ) ||
+          // Tier 2b: Assignee can update status, outgoing registry, and notes while NOT yet completed
+          (
+            existing().status != 'أكتملت'
+            && (
+              existing().assignedUid == request.auth.uid ||
+              (currentUserEmployeeId() != '' && existing().assignedEmployeeId == currentUserEmployeeId())
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'outgoingRegNo', 'notes', 'completedAt', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(taskId) && (
+        isManager() ||
+        (existing().createdBy == request.auth.uid && existing().status != 'أكتملت')
+      );
+    }
+
+    // ---- 6. /settings/{settingId} ----
+    match /settings/{settingId} {
+      allow get: if isVerifiedUser() && isValidId(settingId) && settingId == 'department';
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(settingId)
+        && settingId == 'department'
+        && isValidDepartmentSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isManager();
+      allow update: if isVerifiedUser()
+        && isValidId(settingId)
+        && settingId == 'department'
+        && isValidDepartmentSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['departmentHeadName', 'updatedBy', 'updatedAt'])
+        && isManager();
+      allow delete: if false;
+    }
+  }
+}
